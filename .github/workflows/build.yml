@@ -34,7 +34,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y poppler-utils imagemagick
           mkdir -p public
-          pdftoppm -png -r 200 Agenda-Esami.pdf public/page
+          cp index.html public/index.html
+          pdftoppm -png -r 300 Agenda-Esami.pdf public/page
           cp public/page-1.png public/countdown.png
           cp public/page-2.png public/dicembre.png
           cp public/page-3.png public/gennaio.png
