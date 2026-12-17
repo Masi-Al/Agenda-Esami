@@ -1,0 +1,60 @@
+name: Aggiorna Agenda
+
+on:
+  push:
+  schedule:
+    - cron: '5 23 * * *' # 00:05 ora italiana
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      TZ: Europe/Rome
+
+    steps:
+      - name: Scarica i file
+        uses: actions/checkout@v4
+
+      - name: Compila LaTeX
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: Agenda-Esami.tex
+
+      - name: Estrai e ritaglia le immagini
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils imagemagick
+          mkdir -p public
+          pdftoppm -png -r 200 Agenda-Esami.pdf public/page
+          cp public/page-1.png public/countdown.png
+          MESE=$(date +%m)
+          if [ "$MESE" = "12" ]; then
+            cp public/page-2.png public/calendario.png
+          elif [ "$MESE" = "01" ]; then
+            cp public/page-3.png public/calendario.png
+          else
+            cp public/page-4.png public/calendario.png
+          fi
+          convert public/countdown.png -trim +repage -bordercolor white -border 40 public/countdown.png
+          convert public/calendario.png -trim +repage -bordercolor white -border 40 public/calendario.png
+
+      - name: Configura GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Prepara pubblicazione
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Pubblica le immagini
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,481 @@
+\documentclass[a4paper,landscape,10pt]{article}
+\usepackage[margin=1.2cm]{geometry}
+\usepackage{tikz}
+\usepackage{pgfcalendar}
+\usepackage{helvet}
+\usepackage[T1]{fontenc}
+\renewcommand{\familydefault}{\sfdefault}
+
+% Palette colori per esami
+\definecolor{Stat}{HTML}{b3db88}
+\definecolor{QFT}{HTML}{97cbef}
+\definecolor{Sym}{HTML}{ff9d8e}
+
+
+% Colori di servizio (fuori mese, festivi, fine/inizio lezioni)
+\definecolor{outbg}{HTML}{F4F4F4}
+\definecolor{holidaybg}{HTML}{FDECEC}
+\definecolor{holidayred}{HTML}{C0392B}
+\definecolor{greenbg}{HTML}{E3F5EA}
+\definecolor{greentext}{HTML}{1E7E48}
+
+% =========================================================
+%    SISTEMA COUNTDOWN AUTOMATICO
+% =========================================================
+
+\makeatletter
+\newcount\cd@todayjd
+\newcount\cd@tmpjd
+\newcount\cd@tmpwd
+\newcount\cd@count
+\newcount\cd@j
+\newcount\cd@p
+\newif\ifcd@sorting
+\cd@count=0
+
+% Durata di un anello pieno in giorni (42 = 6 settimane)
+\def\cdwindow{42}
+
+\newcommand{\cd@swapcs}[3]{%
+  \expandafter\let\expandafter\cd@tmp\csname #1@#2\endcsname
+  \global\expandafter\let\csname #1@#2\expandafter\endcsname\csname #1@#3\endcsname
+  \global\expandafter\let\csname #1@#3\endcsname\cd@tmp
+}
+
+% Converte GG-MM-AAAA in AAAA-MM-GG per pgfcalendar
+\def\cd@toiso#1-#2-#3\@nil{#3-#2-#1}
+
+% Registra un esame nel countdown: \cdexam{Titolo}{GG-MM-AAAA}{Colore}
+\newcommand{\cdexam}[3]{%
+  \pgfcalendardatetojulian{\the\year-\the\month-\the\day}{\cd@todayjd}%
+  \edef\cd@isodate{\cd@toiso#2\@nil}%
+  \expandafter\pgfcalendardatetojulian\expandafter{\cd@isodate}{\cd@tmpjd}%
+  \ifnum\numexpr\cd@tmpjd-\cd@todayjd\relax<0\else
+    \global\advance\cd@count by 1
+    \edef\cd@idx{\the\cd@count}%
+    \expandafter\gdef\csname cd@title@\cd@idx\endcsname{#1}%
+    \expandafter\gdef\csname cd@color@\cd@idx\endcsname{#3}%
+    \expandafter\xdef\csname cd@jd@\cd@idx\endcsname{\the\cd@tmpjd}%
+    \expandafter\xdef\csname cd@left@\cd@idx\endcsname{\the\numexpr\cd@tmpjd-\cd@todayjd\relax}%
+    % Ordina automaticamente per data (il prossimo esame finisce sempre in alto)
+    \cd@j=\cd@count
+    \cd@sortingtrue
+    \loop
+      \ifnum\cd@j>1
+        \cd@p=\cd@j
+        \advance\cd@p by -1
+        \ifnum\csname cd@jd@\the\cd@j\endcsname<\csname cd@jd@\the\cd@p\endcsname
+          \edef\cd@ja{\the\cd@j}%
+          \edef\cd@pa{\the\cd@p}%
+          \cd@swapcs{cd@title}{\cd@ja}{\cd@pa}%
+          \cd@swapcs{cd@color}{\cd@ja}{\cd@pa}%
+          \cd@swapcs{cd@jd}{\cd@ja}{\cd@pa}%
+          \cd@swapcs{cd@left}{\cd@ja}{\cd@pa}%
+          \advance\cd@j by -1
+        \else
+          \cd@sortingfalse
+        \fi
+      \else
+        \cd@sortingfalse
+      \fi
+    \ifcd@sorting\repeat
+  \fi
+}
+
+\newcommand{\cd@monthname}[1]{%
+  \ifcase\numexpr#1\relax
+    \or Gennaio\or Febbraio\or Marzo\or Aprile\or Maggio\or Giugno%
+    \or Luglio\or Agosto\or Settembre\or Ottobre\or Novembre\or Dicembre%
+  \fi
+}
+\newcommand{\cd@monthshort}[1]{%
+  \ifcase\numexpr#1\relax
+    \or Gen\or Feb\or Mar\or Apr\or Mag\or Giu%
+    \or Lug\or Ago\or Set\or Ott\or Nov\or Dic%
+  \fi
+}
+\newcommand{\cd@weekdayname}[1]{%
+  \ifcase\numexpr#1\relax
+    Lunedì\or Martedì\or Mercoledì\or Giovedì\or Venerdì\or Sabato\or Domenica%
+  \fi
+}
+\newcommand{\cd@weekdayshort}[1]{%
+  \ifcase\numexpr#1\relax
+    Lun\or Mar\or Mer\or Gio\or Ven\or Sab\or Dom%
+  \fi
+}
+
+% Disegna la prima pagina con gli anelli del countdown
+\newcommand{\countdown}{%
+  \pgfcalendardatetojulian{\the\year-\the\month-\the\day}{\cd@todayjd}%
+  \pgfcalendarjuliantodate{\cd@todayjd}{\cd@ty}{\cd@tm}{\cd@td}%
+  \begin{center}
+  \vspace*{\fill}
+  \begin{tikzpicture}
+    % Intestazione
+    \node[font=\Huge\bfseries, text=black!85] at (0, 5.05) {Exam Countdown};
+    \node[font=\small, text=gray!80] at (0, 4.35)
+      {aggiornato al \the\numexpr\cd@td\relax\ \cd@monthname{\cd@tm}\ \cd@ty};
+
+    \ifnum\cd@count=0
+      \node[font=\Large\bfseries, text=gray!70] at (0, 0) {No upcoming exams!};
+    \else
+      % --- 1. ESAME PIÙ VICINO (NEXT UP) ---
+      \edef\cd@col{\csname cd@color@1\endcsname}%
+      \edef\cd@left{\csname cd@left@1\endcsname}%
+      \cd@tmpjd=\csname cd@jd@1\endcsname\relax
+      \pgfcalendarjuliantodate{\cd@tmpjd}{\cd@ey}{\cd@em}{\cd@ed}%
+      \pgfcalendarjuliantoweekday{\cd@tmpjd}{\cd@tmpwd}%
+
+      % Card di sfondo
+      \fill[gray!6, rounded corners=12pt] (-6.0, 3.70) rectangle (6.0, -4.25);
+      \draw[gray!20, rounded corners=12pt, line width=0.8pt] (-6.0, 3.70) rectangle (6.0, -4.25);
+
+      % Etichetta NEXT UP
+      \node[
+        fill=\cd@col!70!black,
+        text=white,
+        rounded corners=7pt,
+        inner xsep=10pt,
+        inner ysep=3pt,
+        font=\scriptsize\bfseries
+      ] at (0, 3.05) {NEXT UP};
+
+      % Anello grande
+      \draw[\cd@col!22, line width=11pt] (0, 0.05) circle (2.05cm);
+      \ifnum\cd@left>0
+        \pgfmathsetmacro{\cd@frac}{max(0, min(\cd@left, \cdwindow))/\cdwindow}%
+        \draw[\cd@col, line width=11pt, line cap=round]
+          (0, 0.05) ++(90:2.05cm)
+          arc[start angle=90, delta angle=-\cd@frac*360, radius=2.05cm];
+        \node[font=\fontsize{42}{46}\selectfont\bfseries, text=black!78]
+          at (0, 0.35) {\cd@left};
+        \node[font=\normalsize, text=gray!80] at (0, -0.65)
+          {\ifnum\cd@left=1 day to go\else days to go\fi};
+      \else
+        \draw[\cd@col, line width=11pt] (0, 0.05) circle (2.05cm);
+        \node[font=\LARGE\bfseries, text=\cd@col!70!black] at (0, 0.05) {TODAY!};
+      \fi
+
+      % Titolo e data esame principale
+      \node[
+        anchor=north,
+        align=center,
+        text width=10.5cm,
+        font=\Large\bfseries,
+        text=black!85
+      ] (cd-hero-title) at (0, -2.40) {\csname cd@title@1\endcsname};
+      \node[
+        anchor=north,
+        font=\small\bfseries,
+        text=\cd@col!70!black
+      ] at ([yshift=-2pt]cd-hero-title.south)
+        {\cd@weekdayname{\cd@tmpwd}\ \the\numexpr\cd@ed\relax\ \cd@monthname{\cd@em}};
+
+      % --- 2. ESAMI SUCCESSIVI IN RIGA ---
+      \ifnum\cd@count>1
+        \pgfmathtruncatemacro{\cd@rest}{\cd@count - 1}%
+        \pgfmathsetmacro{\cd@dx}{min(5.8, 22.0 / max(1, \cd@rest - 1))}%
+        \ifnum\cd@count=2
+          \def\cd@list{2}%
+        \else
+          \edef\cd@list{2,...,\the\cd@count}%
+        \fi
+        \foreach \i in \cd@list {
+          \pgfmathsetmacro{\cd@x}{((\i - 2) - (\cd@rest - 1)/2) * \cd@dx}%
+          \edef\cd@col{\csname cd@color@\i\endcsname}%
+          \edef\cd@left{\csname cd@left@\i\endcsname}%
+          \cd@tmpjd=\csname cd@jd@\i\endcsname\relax
+          \pgfcalendarjuliantodate{\cd@tmpjd}{\cd@ey}{\cd@em}{\cd@ed}%
+          \pgfcalendarjuliantoweekday{\cd@tmpjd}{\cd@tmpwd}%
+
+          % Anello piccolo
+          \draw[\cd@col!22, line width=8pt] (\cd@x, -6.55) circle (1.25cm);
+          \ifnum\cd@left>0
+            \pgfmathsetmacro{\cd@frac}{max(0, min(\cd@left, \cdwindow))/\cdwindow}%
+            \draw[\cd@col, line width=8pt, line cap=round]
+              (\cd@x, -6.55) ++(90:1.25cm)
+              arc[start angle=90, delta angle=-\cd@frac*360, radius=1.25cm];
+            \node[font=\fontsize{24}{28}\selectfont\bfseries, text=black!78]
+              at (\cd@x, -6.32) {\cd@left};
+            \node[font=\scriptsize, text=gray!80] at (\cd@x, -6.95)
+              {\ifnum\cd@left=1 day to go\else days to go\fi};
+          \else
+            \draw[\cd@col, line width=8pt] (\cd@x, -6.55) circle (1.25cm);
+            \node[font=\normalsize\bfseries, text=\cd@col!70!black] at (\cd@x, -6.55) {TODAY!};
+          \fi
+
+          % Titolo e data breve
+          \node[
+            anchor=north,
+            align=center,
+            text width=4.5cm,
+            font=\small\bfseries,
+            text=black!85
+          ] (cd-sub-title-\i) at (\cd@x, -8.15) {\csname cd@title@\i\endcsname};
+          \node[
+            anchor=north,
+            font=\footnotesize\bfseries,
+            text=\cd@col!70!black
+          ] at ([yshift=-2pt]cd-sub-title-\i.south)
+            {\cd@weekdayshort{\cd@tmpwd}\ \the\numexpr\cd@ed\relax\ \cd@monthshort{\cd@em}};
+        }
+      \fi
+    \fi
+  \end{tikzpicture}
+  \vspace*{\fill}
+  \end{center}
+}
+\makeatother
+
+% =========================================================
+%    CALENDARIO
+% =========================================================
+
+% Offset del primo giorno del mese (0 = Mar, 3 = Ven, -1 = Lun)
+\def\caloffset{0}
+
+% Per cerchiare il numero di un giorno: \circleday{Giorno}{Colore}
+\newcommand{\circleday}[2]{
+  \draw[draw=#2, line width=2pt] (day-#1) circle (0.28cm);
+}
+
+% Esame singolo: \exam{Giorno}{Etichetta}{Titolo}{Colore}
+\newcommand{\exam}[4]{
+  \pgfmathtruncatemacro{\col}{mod(#1+\caloffset, 7)}
+  \pgfmathtruncatemacro{\row}{floor((#1+\caloffset)/7)}
+  \if\relax\detokenize{#2}\relax\else
+    \node[
+      anchor=north west,
+      fill=#4!70!black,
+      text=white,
+      rounded corners=2pt,
+      inner xsep=4pt,
+      inner ysep=2.5pt,
+      font=\scriptsize\bfseries
+    ] at (\col+0.05, -\row-0.05) {\MakeUppercase{#2}};
+  \fi
+  \draw[fill=#4, draw=black!80, thick, rounded corners=4pt]
+    (\col+0.05, -\row-0.31) rectangle (\col+0.95, -\row-0.94)
+    node[
+      midway,
+      align=center,
+      font=\normalsize\bfseries,
+      text width=3.0cm
+    ] {\MakeUppercase{#3}};
+}
+
+% Esame doppio sovrapposto:
+% \doubleexam{Giorno}{Etichetta}{TitoloSopra}{ColoreSopra}{TitoloSotto}{ColoreSotto}
+\newcommand{\doubleexam}[6]{
+  \pgfmathtruncatemacro{\col}{mod(#1+\caloffset, 7)}
+  \pgfmathtruncatemacro{\row}{floor((#1+\caloffset)/7)}
+  % Etichetta bicolore a metà
+  \node[
+    anchor=north west,
+    inner xsep=4pt,
+    inner ysep=2.5pt,
+    font=\scriptsize\bfseries
+  ] (lbl) at (\col+0.05, -\row-0.05) {\phantom{\MakeUppercase{#2}}};
+  \begin{scope}
+    \clip[rounded corners=2pt] (lbl.south west) rectangle (lbl.north east);
+    \fill[#4!70!black] (lbl.south west) rectangle (lbl.north);
+    \fill[#6!70!black] (lbl.south) rectangle (lbl.north east);
+  \end{scope}
+  \node[
+    anchor=north west,
+    text=white,
+    inner xsep=4pt,
+    inner ysep=2.5pt,
+    font=\scriptsize\bfseries
+  ] at (\col+0.05, -\row-0.05) {\MakeUppercase{#2}};
+  % Riquadro rettangolare superiore
+  \draw[fill=#4, draw=black!80, thick, rounded corners=3.5pt]
+    (\col+0.05, -\row-0.31) rectangle (\col+0.95, -\row-0.605)
+    node[
+      midway,
+      align=center,
+      font=\small\bfseries,
+      text width=3.0cm
+    ] {\MakeUppercase{#3}};
+  % Riquadro rettangolare inferiore
+  \draw[fill=#6, draw=black!80, thick, rounded corners=3.5pt]
+    (\col+0.05, -\row-0.645) rectangle (\col+0.95, -\row-0.94)
+    node[
+      midway,
+      align=center,
+      font=\footnotesize\bfseries,
+      text width=3.0cm
+    ] {\MakeUppercase{#5}};
+}
+
+\begin{document}
+\pagestyle{empty}
+
+% =========================================================
+%    EXAM COUNTDOWN
+% =========================================================
+\cdexam{Symmetries and Path Integrals}{08-01-2027}{Sym}
+\cdexam{Symmetries and Path Integrals}{22-01-2027}{Sym}
+\cdexam{Quantum Field Theory 1}{26-01-2027}{QFT}
+\cdexam{Quantum Field Theory 1}{16-02-2027}{QFT}
+\countdown
+
+% =========================================================
+%    DICEMBRE 2026
+% =========================================================
+\def\caloffset{0}
+\begin{center}
+  {\LARGE \textbf{Dicembre 2026}}\\[0.4cm]
+
+\begin{tikzpicture}[x=3.6cm, y=2.8cm]
+  % Giorni fuori mese: 30 novembre (col 0, riga 0) e 1-3 gennaio (col 4-6, riga 4)
+  \fill[outbg] (0,0) rectangle (1,-1);
+  \fill[outbg] (4,-4) rectangle (7,-5);
+
+  % Festivi: 25 dicembre (col 4, riga 3) e 31 dicembre (col 3, riga 4)
+  \fill[holidaybg] (4,-3) rectangle (5,-4);
+  \fill[holidaybg] (3,-4) rectangle (4,-5);
+
+  % Griglia e intestazioni
+  \draw[gray!50, xstep=3.6cm, ystep=2.8cm] (0,0) grid (7,-5);
+  \foreach \d [count=\i from 0] in {Lun,Mar,Mer,Gio,Ven,Sab,Dom}
+    \node[font=\bfseries] at (\i+0.5, 0.22) {\d};
+
+  % Numeri fuori mese in grigio
+  \node[anchor=north east, text=gray!65, font=\small] at (0.95, -0.05) {30};
+  \foreach \d [count=\i from 4] in {1,2,3}
+    \node[anchor=north east, text=gray!65, font=\small] at (\i+0.95, -4.05) {\d};
+
+  % Numeri di dicembre (25 e 31 in rosso)
+  \foreach \d in {1,...,31} {
+    \pgfmathtruncatemacro{\col}{mod(\d+\caloffset, 7)}
+    \pgfmathtruncatemacro{\row}{floor((\d+\caloffset)/7)}
+    \ifnum\d=25
+      \node[anchor=north east, text=holidayred, font=\small\bfseries] (day-\d)
+        at (\col+0.95, -\row-0.05) {\d};
+      \node[anchor=north west, text=holidayred, font=\footnotesize\bfseries]
+        at (\col+0.05, -\row-0.05) {Natale};
+    \else\ifnum\d=31
+      \node[anchor=north east, text=holidayred, font=\small\bfseries] (day-\d)
+        at (\col+0.95, -\row-0.05) {\d};
+      \node[anchor=north west, text=holidayred, font=\footnotesize\bfseries]
+        at (\col+0.05, -\row-0.05) {Capodanno};
+    \else
+      \node[anchor=north east, text=black!85, font=\small\bfseries] (day-\d)
+        at (\col+0.95, -\row-0.05) {\d};
+    \fi\fi
+  }
+
+  % X rossa sui giorni passati
+  \foreach \d in {1,...,16} {
+    \pgfmathtruncatemacro{\col}{mod(\d+\caloffset, 7)}
+    \pgfmathtruncatemacro{\row}{floor((\d+\caloffset)/7)}
+    \draw[holidayred, line width=1.6pt, line cap=round, opacity=0.8]
+      (\col+0.12, -\row-0.14) -- (\col+0.88, -\row-0.88)
+      (\col+0.88, -\row-0.14) -- (\col+0.12, -\row-0.88);
+  }
+\end{tikzpicture}
+\end{center}
+
+\newpage
+
+% =========================================================
+%    GENNAIO 2027
+% =========================================================
+\def\caloffset{3}
+\begin{center}
+  {\LARGE \textbf{Gennaio 2027}}\\[0.4cm]
+
+\begin{tikzpicture}[x=3.6cm, y=2.8cm]
+  % Giorni fuori mese: 28-31 dicembre
+  \fill[outbg] (0,0) rectangle (4,-1);
+
+  % Festivo: 1 gennaio
+  \fill[holidaybg] (4,0) rectangle (5,-1);
+
+  % Griglia e intestazioni
+  \draw[gray!50, xstep=3.6cm, ystep=2.8cm] (0,0) grid (7,-5);
+  \foreach \d [count=\i from 0] in {Lun,Mar,Mer,Gio,Ven,Sab,Dom}
+    \node[font=\bfseries] at (\i+0.5, 0.22) {\d};
+
+  % Numeri fuori mese in grigio
+  \foreach \d [count=\i from 0] in {28,29,30,31}
+    \node[anchor=north east, text=gray!65, font=\small] at (\i+0.95, -0.05) {\d};
+
+  % Numeri di gennaio
+  \foreach \d in {1,...,31} {
+    \pgfmathtruncatemacro{\col}{mod(\d+\caloffset, 7)}
+    \pgfmathtruncatemacro{\row}{floor((\d+\caloffset)/7)}
+    \ifnum\d=1
+      \node[anchor=north east, text=holidayred, font=\small\bfseries] (day-\d)
+        at (\col+0.95, -\row-0.05) {\d};
+      \node[anchor=north west, text=holidayred, font=\footnotesize\bfseries]
+        at (\col+0.05, -\row-0.05) {Capodanno};
+    \else
+      \node[anchor=north east, text=black!85, font=\small\bfseries] (day-\d)
+        at (\col+0.95, -\row-0.05) {\d};
+    \fi
+  }
+
+  % Eventi di gennaio
+  \exam{27}{Written Exam}{Statistical Mechanics}{Stat}
+  \doubleexam{8}{Oral/Writt. Exam}{Symmetries and Path Integrals}{Sym}{Statistical Mechanics}{Stat}
+  \exam{22}{Oral Exam}{Symmetries and Path Integrals}{Sym}
+  \exam{15}{Written Exam}{QFT 1}{QFT}
+  \exam{26}{Written Exam}{QFT 1}{QFT}
+
+  \circleday{8}{Sym}
+  \circleday{22}{Sym}
+  \circleday{26}{QFT}
+\end{tikzpicture}
+\end{center}
+
+\newpage
+
+% =========================================================
+%    FEBBRAIO 2027
+% =========================================================
+\def\caloffset{-1}
+\begin{center}
+  {\LARGE \textbf{Febbraio 2027}}\\[0.4cm]
+
+\begin{tikzpicture}[x=3.6cm, y=2.8cm]
+  % Celle verdi: 20 febbraio (col 5, riga 2) e 23 febbraio (col 1, riga 3)
+  \fill[greenbg] (5,-2) rectangle (6,-3);
+  \fill[greenbg] (1,-3) rectangle (2,-4);
+
+  % Griglia (febbraio 2027 parte esatto di lunedì e finisce di domenica: 4 settimane)
+  \draw[gray!50, xstep=3.6cm, ystep=2.8cm] (0,0) grid (7,-4);
+  \foreach \d [count=\i from 0] in {Lun,Mar,Mer,Gio,Ven,Sab,Dom}
+    \node[font=\bfseries] at (\i+0.5, 0.22) {\d};
+
+  % Numeri di febbraio + scritte su 20 e 23 con margine dai bordi
+  \foreach \d in {1,...,28} {
+    \pgfmathtruncatemacro{\col}{mod(\d+\caloffset, 7)}
+    \pgfmathtruncatemacro{\row}{floor((\d+\caloffset)/7)}
+    \ifnum\d=20
+      \node[anchor=north east, text=greentext, font=\small\bfseries] (day-\d)
+        at (\col+0.95, -\row-0.05) {\d};
+      \node[align=center, text=greentext, font=\Large\bfseries, text width=3.0cm]
+        at (\col+0.5, -\row-0.56) {SESSION'S\\END};
+    \else\ifnum\d=23
+      \node[anchor=north east, text=greentext, font=\small\bfseries] (day-\d)
+        at (\col+0.95, -\row-0.05) {\d};
+      \node[align=center, text=greentext, font=\Large\bfseries, text width=3.0cm]
+        at (\col+0.5, -\row-0.56) {LECTURE'S\\START};
+    \else
+      \node[anchor=north east, text=black!85, font=\small\bfseries] (day-\d)
+        at (\col+0.95, -\row-0.05) {\d};
+    \fi\fi
+  }
+
+  % Eventi di febbraio
+  \exam{5}{Oral Exam}{Symmetries and Path Integrals}{Sym}
+  \doubleexam{16}{Written Exam}{QFT 1}{QFT}{Statistical Mechanics}{Stat}
+
+  \circleday{16}{QFT}
+\end{tikzpicture}
+\end{center}
+
+\end{document}
