@@ -11,6 +11,9 @@
 \definecolor{QFT}{HTML}{97cbef}
 \definecolor{Sym}{HTML}{ff9d8e}
 
+% Palette colori per altri eventi
+\definecolor{Ripetizioni}{HTML}{cbb8f5}
+
 
 % Colori di servizio (fuori mese, festivi, fine/inizio lezioni)
 \definecolor{outbg}{HTML}{F4F4F4}
@@ -334,6 +337,20 @@
     ] {\MakeUppercase{#5}};
 }
 
+% Ripetizioni: \ripetizioni{Giorno}{Ora inizio--Ora fine (es: 18:30)}
+\newcommand{\ripetizioni}[2]{
+  \pgfmathtruncatemacro{\col}{mod(#1+\caloffset, 7)}%
+  \pgfmathtruncatemacro{\row}{floor((#1+\caloffset)/7)}%
+  \draw[fill=Ripetizioni, draw=black!80, thick, rounded corners=4pt]
+    (\col+0.05, -\row-0.31) rectangle (\col+0.95, -\row-0.94)
+    node[
+      midway,
+      align=center,
+      font=\normalsize\bfseries,
+      text width=3.0cm
+    ] {RIPETIZIONI\\[3pt]{\normalfont\small #2}};
+}
+
 \begin{document}
 \pagestyle{empty}
 
@@ -448,6 +465,8 @@
   \circleday{8}{Sym}
   \circleday{22}{Sym}
   \circleday{26}{QFT}
+
+  \ripetizioni{4}{10:00--12:00}
 \end{tikzpicture}
 \end{center}
 
